@@ -1,0 +1,32 @@
+{
+  "dependencies": {
+    "@react-three/fiber": "9.8.2",
+    "@react-three/postprocessing": "3.0.4",
+    "@remotion/bundler": "4.0.540",
+    "@remotion/cli": "4.0.540",
+    "@remotion/renderer": "4.0.540",
+    "@remotion/three": "4.0.540",
+    "postprocessing": "6.36.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.540",
+    "three": "0.170.0"
+  },
+  "description": "Tukang Parkir dan Mobil yang Tak Pernah Dijemput - short fiksi 1 menit, cartoon 3D, three.js + Remotion",
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.0",
+    "@types/three": "^0.170.0",
+    "typescript": "^5.9.0"
+  },
+  "name": "tukang-parkir-mobil-tak-pernah-dijemput",
+  "overrides": {
+    "n8ao": "1.10.3"
+  },
+  "private": true,
+  "scripts": {
+    "build": "remotion bundle src/index.ts",
+    "studio": "remotion studio src/index.ts"
+  },
+  "version": "0.1.0"
+}

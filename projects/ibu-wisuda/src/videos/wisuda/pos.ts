@@ -1,0 +1,693 @@
+// Karakter 2D gaya Broughton untuk "Ibu dan Foto Wisuda yang Belum Terpasang":
+// kepala bulat BESAR ~1/3 tinggi, wajah + mata + mulut + ekspresi terbaca, outline tinta.
+// Bu Lastri (kebaya ungu, sanggul abu, kacamata baca), Dimas (anak merantau, kemeja biru, toga wisuda),
+// tetangga perempuan.
+// Design space 600 x 1000, kaki di y = 975 (pijakan nempel lantai teras, tidak melayang).
+import { INK, Pen, blobPts, headBlob, thickAngle, shade } from "./toon";
+
+const rad = (d: number) => (d * Math.PI) / 180;
+const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
+
+export type Expr = "tenang" | "senyum" | "khawatir" | "haru" | "kaget" | "sedih";
+export type CharOpts = {
+  expr?: Expr;
+  blink?: number;
+  lookDown?: number;
+  lookSide?: number;
+  lookUp?: number;
+  /** tangan kanan naik menyalakan/mengelap bohlam di atas */
+  reachUp?: number;
+  /** memegang lilin kecil di depan dada (api digambar menyatu di kartu) */
+  holdCandle?: number;
+  /** menyodorkan botol obat ke kanan */
+  serve?: number;
+  /** mengantuk: kepala tertunduk, mata berat */
+  sleepy?: number;
+  /** melambai / tangan terangkat gembira */
+  wave?: number;
+  clap?: number;
+  point?: number;
+  phone?: number;
+  back?: boolean;
+  lean?: number;
+  sway?: number;
+  headTilt?: number;
+  bob?: number;
+  light?: number;
+  armSwing?: number;
+  /** fase gerakan merajut (radian); >-99 aktif */
+  knit?: number;
+  /** duduk di kursi: jarik melebar, kaki di lantai */
+  seated?: boolean;
+  /** memeluk selimut di pangkuan */
+  hug?: number;
+  /** tangan kanan naik mengelap/menyentuh kalender di dinding (fase gerak usap) */
+  reachCal?: number;
+  /** dua tangan naik menyobek lembar kalender */
+  tear?: number;
+  /** menyeduh teh: teko di tangan kanan menuang ke cangkir tangan kiri */
+  pour?: number;
+  /** memegang cangkir teh hangat di depan dada */
+  holdCup?: number;
+  /** memegang kalender baru di depan dada (Raka tiba) */
+  hugCal?: number;
+  /** melingkari tanggal dengan spidol merah (tangan kanan naik + spidol) */
+  marker?: number;
+  /** mencuci pakaian: dua tangan mengucek ke kanan-bawah (fase gerak) */
+  wash?: number;
+  /** menggenggam kunci rumah emas di depan dada */
+  holdKey?: number;
+  /** toga wisuda hitam + topi mortarboard + selempang emas */
+  toga?: boolean;
+  /** basah kuyup kehujanan: kemeja gelap + tetes air */
+  wet?: boolean;
+};
+
+const SKIN_OLD = "#e8b98a", SKIN_OLD_D = "#c08a5a";
+const SKIN_Y = "#f2c49a", SKIN_Y_D = "#cf9a6a";
+const SKIN_F = "#f7cfa8", SKIN_F_D = "#d8a878";
+const GREY = "#c8c4bc";
+const HAIR_D = "#2a1a12";
+const GOLD = "#e8c45a";
+
+// ---------------- wajah generik ----------------
+const face = (p: Pen, o: { expr: Expr; blink: number; lookDown: number; lookSide: number; lookUp: number; skin: string; old?: boolean; lashes?: boolean; sing?: boolean }) => {
+  const { expr, blink, lookDown, lookSide, lookUp, skin, old, lashes, sing } = o;
+  const lid = clamp(blink, 0, 1);
+  const eyeY = 330 + lookDown * 8 - lookUp * 10;
+  const wide = expr === "kaget" ? 1.35 : 1;
+  const eyeRx = 18 * wide, eyeRy = Math.max(2.5, 18 * wide * (1 - 0.85 * lid));
+  for (const side of [-1, 1]) {
+    const ex = 300 + side * 47, ix = ex + lookSide * 5;
+    p.ell(ex, eyeY, eyeRx, eyeRy, "#f5efe4", 4);
+    p.ell(ix, eyeY + lookDown * 4 - lookUp * 4, 8.5 * wide, Math.max(2, eyeRy * 0.5), "#2a1a12", 0);
+    p.ell(ix - 2, eyeY - 3 + lookDown * 4 - lookUp * 4, 3.2, 3.2, "#fff8e0", 0);
+    if (lashes) {
+      p.stroke([[ex - 13, 308], [ex - 19, 298]], 4, HAIR_D);
+      p.stroke([[ex + 13, 308], [ex + 19, 298]], 4, HAIR_D);
+    }
+  }
+  const browCol = old ? GREY : HAIR_D;
+  const browY = expr === "khawatir" || expr === "sedih" ? -10 : expr === "haru" ? -7 : expr === "kaget" ? -14 : -3;
+  for (const side of [-1, 1]) {
+    const ex = 300 + side * 47;
+    const tilt = expr === "khawatir" || expr === "sedih" ? side * 7 : 0;
+    p.stroke([[ex - 19, 292 + browY + tilt], [ex + 19, 292 + browY - tilt]], old ? 8 : 6, browCol);
+  }
+  if (old && (expr === "haru" || expr === "khawatir" || expr === "sedih")) p.stroke([[268, 272], [332, 272]], 3, shade(skin, 0.75));
+  p.stroke([[295, 352], [301, 364], [309, 352]], 5, shade(skin, 0.8));
+  const my = 408;
+  if (sing) { p.ell(300, my + 2, 13, 17, "#7a2a22", 4); p.ell(300, my + 10, 8, 6, "#c86a5a", 0); }
+  else if (expr === "kaget") p.ell(300, my + 4, 12, 15, "#4a2018", 4);
+  else if (expr === "khawatir") p.ell(300, my + 4, 10, 13, "#4a2018", 4);
+  else if (expr === "sedih") p.arc(300, my + 22, 22, 14, 195, 345, 7, INK);
+  else if (expr === "haru") p.arc(300, my - 14, 27, 18, 15, 165, 8, INK);
+  else if (expr === "senyum") p.arc(300, my - 12, 25, 17, 15, 165, 7, INK);
+  else p.arc(300, my - 8, 16, 11, 15, 165, 6, INK);
+  if (expr === "haru" || expr === "sedih") { p.ell(360, 354, 5, 9, "#bfe0f0", 0); p.ell(240, 354, 5, 9, "#bfe0f0", 0); }
+  if (expr === "senyum" || expr === "haru") {
+    p.ell(238, 372, 14, 9, "rgba(232,120,90,0.35)", 0);
+    p.ell(362, 372, 14, 9, "rgba(232,120,90,0.35)", 0);
+  }
+};
+
+const hand = (p: Pen, x: number, y: number, skin: string, r = 12) => {
+  p.dot(x, y, r, skin); p.dot(x, y, r, INK); p.dot(x, y, r - 3, skin);
+};
+const shoes = (p: Pen, col: string) => {
+  p.rot = null;
+  for (const side of [-1, 1]) {
+    const fx = 300 + side * 42;
+    p.poly([[fx - 28, 940], [fx + 28, 940], [fx + 34, 968], [fx - 34, 968]], col, 5);
+  }
+};
+/** kain jarik: rok sarung batik dari pinggang ke mata kaki, motif kawung sederhana */
+const jarik = (p: Pen, col: string, colD: string, light: number, thick: number) => {
+  const skirt = blobPts(300, 815, { a: 118, b: 165, nTop: 2.0, nBot: 2.7, egg: 0.05, asym: 0, rot: 0, noise: 0.006, seed: 91 });
+  p.gradFill(skirt, col, colD, light);
+  p.clip(skirt, () => {
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+      const cx = 228 + c * 48 + (r % 2) * 24, cy = 712 + r * 62;
+      p.ell(cx, cy, 15, 20, "rgba(232,196,90,0.5)", 0);
+      p.ell(cx, cy, 7, 10, "rgba(60,32,16,0.55)", 0);
+    }
+    p.poly([[300, 660], [352, 660], [392, 975], [330, 975]], "rgba(0,0,0,0.16)", 0); // lipatan wiru
+  });
+  p.inkRing(skirt, 11, thick);
+};
+const head = (p: Pen, o: { seed: number; skin: string; skinD: string; light: number; thick: number; ang: number; hair: "greySides" | "dark" | "bun" | "back" | "hijab"; hijabCol?: string }) => {
+  const H = headBlob(o.seed, 122, 0), hc = 340, chin = hc + H.b;
+  p.poly([[278, 448], [322, 448], [322, 486], [278, 486]], o.skinD, 5);
+  p.rot = o.ang ? [rad(o.ang), 300, chin] : null;
+  const hp = blobPts(300, hc, H);
+  p.shadedFill(hp, o.skin, o.skinD, o.light, H.a);
+  p.clip(hp, () => {
+    if (o.hair === "greySides") {
+      p.poly([[184, 296], [208, 296], [208, 366], [184, 366]], GREY, 0);
+      p.poly([[392, 296], [416, 296], [416, 366], [392, 366]], GREY, 0);
+    } else if (o.hair === "back") {
+      p.poly([[178, 210], [422, 210], [422, 470], [178, 470]], HAIR_D, 0);
+      p.stroke([[240, 250], [232, 430]], 5, "#4a3020");
+      p.stroke([[300, 238], [300, 440]], 5, "#4a3020");
+      p.stroke([[360, 250], [368, 430]], 5, "#4a3020");
+    } else if (o.hair === "hijab") {
+      p.poly([[178, 210], [422, 210], [422, 330], [392, 268], [300, 250], [208, 268], [178, 330]], o.hijabCol ?? "#7a5aa8", 0);
+    } else {
+      p.poly([[184, 224], [416, 224], [416, 294], [372, 268], [300, 256], [228, 268], [184, 294]], HAIR_D, 0);
+    }
+  });
+  p.inkRing(hp, 11, o.thick);
+  if (o.hair === "bun") { p.ell(300, 208, 32, 24, HAIR_D, 5); p.dot(300, 200, 7, GOLD); }
+  for (const side of [-1, 1]) p.ell(300 + side * 117, hc + 12, 12, 16, o.skin, 5);
+  return { chin, ang: o.ang };
+};
+
+// ---------------- WARGA DESA (figuran shot 4 / penonton kilas balik) ----------------
+export const drawVillager = (p: Pen, o: CharOpts & { shirt?: string; shirtD?: string; female?: boolean; peci?: boolean } = {}) => {
+  const { expr = "tenang", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    phone = 0, point = 0, clap = 0, back = false, lean = 0, sway = 0, headTilt = 0, bob = 0,
+    light = rad(-120), shirt = "#3a6a8a", shirtD = "#274a62", female = false, peci = false, armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#2a2a2e");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  if (female) jarik(p, "#5a4a6a", "#3e324c", light, thick);
+  else {
+    p.poly([[266, 798], [296, 798], [292, 942], [264, 942]], "#3a3a44", 4);
+    p.poly([[304, 798], [334, 798], [336, 942], [308, 942]], "#3a3a44", 4);
+  }
+  const top = blobPts(300, 620, { a: 120, b: 164, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 71 });
+  p.gradFill(top, shirt, shirtD, light);
+  p.clip(top, () => { p.stroke([[300, 486], [300, 770]], 3, shirtD); });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [214, 516], shR: [number, number] = [386, 516];
+  if (phone > 0.01) {
+    p.line([shL, [206, 624], [232, 722]], shirtD, 20);
+    hand(p, 232, 722, SKIN_Y);
+    const hx = 404, hy = 612;
+    p.line([shR, [410, 570], [hx, hy]], shirt, 20);
+    p.poly([[hx - 26, hy - 58], [hx + 26, hy - 58], [hx + 26, hy + 30], [hx - 26, hy + 30]], "#1c1c22", 5); // HP
+    p.poly([[hx - 19, hy - 50], [hx + 19, hy - 50], [hx + 19, hy + 20], [hx - 19, hy + 20]], "#a8d8f0", 0);
+    hand(p, hx, hy + 26, SKIN_Y);
+  } else if (point > 0.01) {
+    p.line([shL, [206, 624], [232, 722]], shirtD, 20);
+    hand(p, 232, 722, SKIN_Y);
+    p.line([shR, [432, 528], [456, 540]], shirt, 20);
+    hand(p, 456, 540, SKIN_Y);
+    p.stroke([[456, 540], [484, 534]], 5, SKIN_Y);
+  } else if (clap > 0.01) {
+    const k = armSwing;
+    p.line([shL, [232, 596], [272 + k, 640]], shirtD, 20);
+    p.line([shR, [368, 596], [328 - k, 640]], shirt, 20);
+    hand(p, 272 + k, 640, SKIN_Y); hand(p, 328 - k, 640, SKIN_Y);
+  } else {
+    p.line([shL, [206, 624], [232, 722]], shirtD, 20);
+    hand(p, 232, 722, SKIN_Y);
+    p.line([shR, [394, 624], [356, 722]], shirt, 20);
+    hand(p, 356, 722, SKIN_Y);
+  }
+  head(p, { seed: 83, skin: SKIN_Y, skinD: SKIN_Y_D, light, thick, ang: bodyAng + headTilt, hair: back ? "back" : female ? "bun" : "dark" });
+  if (!back) face(p, { expr, blink: lid, lookDown, lookSide, lookUp, skin: SKIN_Y, lashes: female });
+  if (peci && !back) {
+    p.poly([[214, 268], [386, 268], [378, 196], [222, 196]], "#1c1c22", 5);
+  }
+  p.rot = null;
+};
+
+// ---------------- ANAK-ANAK DESA ----------------
+export const drawKid = (p: Pen, o: CharOpts & { shirt?: string; shirtD?: string; girl?: boolean } = {}) => {
+  const { expr = "senyum", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    wave = 0, clap = 0, back = false, lean = 0, sway = 0, headTilt = 0, bob = 0,
+    light = rad(-120), shirt = "#e86a1e", shirtD = "#b84a10", girl = false, armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#f4f1ea");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  p.poly([[266, 798], [296, 798], [292, 942], [264, 942]], "#3b5b9a", 4);
+  p.poly([[304, 798], [334, 798], [336, 942], [308, 942]], "#3b5b9a", 4);
+  const top = blobPts(300, 636, { a: 116, b: 150, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 97 });
+  p.gradFill(top, shirt, shirtD, light);
+  p.clip(top, () => { p.ell(300, 620, 34, 26, "rgba(255,255,255,0.75)", 0); });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [218, 524], shR: [number, number] = [382, 524];
+  if (wave > 0.01) {
+    const hx = 440 + armSwing, hy = 420;
+    p.line([shL, [206, 626], [234, 718]], shirtD, 19);
+    hand(p, 234, 718, SKIN_Y);
+    p.line([shR, [430, 486], [hx, hy]], shirt, 19);
+    hand(p, hx, hy, SKIN_Y);
+    for (let i = -1; i <= 1; i++) p.stroke([[hx, hy], [hx + 4 + i * 10, hy - 22]], 4, SKIN_Y);
+  } else if (clap > 0.01) {
+    const k = armSwing;
+    p.line([shL, [234, 600], [274 + k, 642]], shirtD, 19);
+    p.line([shR, [366, 600], [326 - k, 642]], shirt, 19);
+    hand(p, 274 + k, 642, SKIN_Y); hand(p, 326 - k, 642, SKIN_Y);
+  } else {
+    p.line([shL, [208, 626], [234, 718]], shirtD, 19);
+    hand(p, 234, 718, SKIN_Y);
+    p.line([shR, [392, 626], [358, 718]], shirt, 19);
+    hand(p, 358, 718, SKIN_Y);
+  }
+  head(p, { seed: 103, skin: SKIN_Y, skinD: SKIN_Y_D, light, thick, ang: bodyAng + headTilt, hair: back ? "back" : girl ? "bun" : "dark" });
+  if (!back) face(p, { expr, blink: lid, lookDown, lookSide, lookUp, skin: SKIN_Y, lashes: girl });
+  p.rot = null;
+};
+
+// ---------------- PAK KARTO (penjaga toko kelontong) ----------------
+const BATIK = "#2a6a5a", BATIK_D = "#1c4a3e";
+const SARUNG = "#5a4a7a", SARUNG_D = "#3e3256";
+export const drawKarto = (p: Pen, o: CharOpts & { young?: boolean } = {}) => {
+  const { expr = "tenang", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    reachUp = 0, holdCandle = 0, serve = 0, sleepy = 0, wave = 0,
+    lean = 0, sway = 0, headTilt = 0, bob = 0, light = rad(-120), young = false, armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  const skin = young ? SKIN_Y : SKIN_OLD, skinD = young ? SKIN_Y_D : SKIN_OLD_D;
+  shoes(p, "#4a3220"); // sandal kulit
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  // sarung kotak-kotak dari pinggang ke mata kaki
+  const skirt = blobPts(300, 815, { a: 116, b: 165, nTop: 2.0, nBot: 2.7, egg: 0.05, asym: 0, rot: 0, noise: 0.006, seed: 91 });
+  p.gradFill(skirt, SARUNG, SARUNG_D, light);
+  p.clip(skirt, () => {
+    for (let x = 196; x <= 404; x += 34) p.stroke([[x, 656], [x, 975]], 5, "rgba(232,220,190,0.5)");
+    for (let y = 690; y <= 960; y += 34) p.stroke([[186, y], [414, y]], 5, "rgba(232,220,190,0.5)");
+    p.poly([[300, 660], [350, 660], [390, 975], [330, 975]], "rgba(0,0,0,0.16)", 0);
+  });
+  p.inkRing(skirt, 11, thick);
+  // kemeja batik hijau: motif daun emas, kerah terbuka, kancing
+  const top = blobPts(300, 608, { a: 124, b: 152, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 41 });
+  p.gradFill(top, BATIK, BATIK_D, light);
+  p.clip(top, () => {
+    for (const [mx, my] of [[238, 540], [362, 540], [252, 640], [348, 640], [300, 592]] as const) {
+      p.ell(mx, my, 17, 24, "rgba(232,196,90,0.55)", 0);
+      p.ell(mx, my, 8, 12, "rgba(20,50,40,0.6)", 0);
+    }
+    p.stroke([[300, 486], [300, 744]], 4, BATIK_D);
+    for (const y of [536, 592, 648, 704]) p.dot(318, y, 6, "#efe4cc");
+    p.poly([[266, 458], [334, 458], [300, 524]], skin, 0); // kerah V
+    p.poly([[196, 700], [404, 700], [404, 744], [196, 744]], "#2a2a33", 0); // ikat pinggang
+  });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [212, 510], shR: [number, number] = [388, 510];
+  if (reachUp > 0.01) {
+    // tangan kanan naik ke bohlam di atas (menyalakan / mengelap), kiri memegang kain lap
+    const hx = 448 + armSwing, hy = 300 + Math.abs(armSwing) * 0.5;
+    p.line([shR, [446, 420], [hx, hy]], BATIK, 20);
+    p.ell(hx + 6, hy - 8, 20, 14, "#f2e2b8", 4); // kain lap di tangan
+    hand(p, hx, hy, skin);
+    p.line([shL, [200, 622], [232, 720]], BATIK_D, 20);
+    hand(p, 232, 720, skin);
+  } else if (holdCandle > 0.01) {
+    // dua tangan menangkup lilin kecil di depan dada; api + halo menyatu di kartu
+    p.line([shL, [232, 612], [284, 664]], BATIK_D, 20);
+    p.line([shR, [368, 612], [330, 664]], BATIK, 20);
+    p.ell(307, 606, 58, 66, "rgba(255,190,90,0.30)", 0);
+    p.poly([[292, 618], [322, 618], [322, 678], [292, 678]], "#f4ead2", 4); // batang lilin
+    p.poly([[307, 566], [322, 600], [307, 622], [292, 600]], "#ffb84a", 3);  // api
+    p.ell(307, 598, 7, 12, "#fff3c8", 0);
+    hand(p, 284, 664, skin); hand(p, 330, 664, skin);
+  } else if (serve > 0.01) {
+    // tangan kanan menyodorkan botol obat cokelat kecil
+    const hx = 462, hy = 586;
+    p.line([shR, [442, 552], [hx, hy]], BATIK, 20);
+    p.poly([[hx - 4, hy - 66], [hx + 30, hy - 66], [hx + 30, hy - 8], [hx - 4, hy - 8]], "#7a4a22", 4);
+    p.poly([[hx + 4, hy - 84], [hx + 22, hy - 84], [hx + 22, hy - 66], [hx + 4, hy - 66]], "#d8352c", 3); // tutup merah
+    p.poly([[hx + 1, hy - 48], [hx + 25, hy - 48], [hx + 25, hy - 24], [hx + 1, hy - 24]], "#f4ead2", 0); // label polos
+    hand(p, hx, hy, skin);
+    p.line([shL, [200, 622], [232, 720]], BATIK_D, 20);
+    hand(p, 232, 720, skin);
+  } else if (wave > 0.01) {
+    p.line([shL, [200, 622], [232, 720]], BATIK_D, 20);
+    hand(p, 232, 720, skin);
+    const hx = 442 + armSwing, hy = 428;
+    p.line([shR, [434, 488], [hx, hy]], BATIK, 19);
+    hand(p, hx, hy, skin);
+    for (let i = -1; i <= 1; i++) p.stroke([[hx, hy], [hx + 4 + i * 10, hy - 22]], 4, skin);
+  } else {
+    p.line([shL, [200, 622], [230, 724]], BATIK_D, 20);
+    hand(p, 230, 724, skin);
+    p.line([shR, [400, 622], [358, 724]], BATIK, 20);
+    hand(p, 358, 724, skin);
+  }
+  const hd = head(p, { seed: 23, skin, skinD, light, thick, ang: bodyAng + headTilt + (sleepy ? 7 : 0), hair: young ? "dark" : "greySides" });
+  face(p, { expr, blink: sleepy ? Math.max(lid, 0.82) : lid, lookDown: sleepy ? 0.8 : lookDown, lookSide, lookUp, skin, old: !young });
+  // kopiah/peci hitam beludru
+  p.rot = hd.ang ? [rad(hd.ang), 300, hd.chin] : null;
+  p.poly([[212, 272], [388, 272], [376, 192], [224, 192]], "#1e1e26", 5);
+  p.poly([[212, 272], [388, 272], [384, 244], [216, 244]], "#2e2e3a", 0);
+  p.rot = null;
+};
+
+// ---------------- BU SARI (perawat kampung, kilas balik) ----------------
+export const drawSari = (p: Pen, o: CharOpts = {}) => {
+  const { expr = "senyum", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    lean = 0, sway = 0, headTilt = 0, bob = 0, light = rad(-120), armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#f4f1ea");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  jarik(p, "#3a6a8a", "#274a62", light, thick); // kain biru perawat desa
+  const top = blobPts(300, 608, { a: 118, b: 152, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 53 });
+  p.gradFill(top, "#f6f2e8", "#d8d2c2", light);
+  p.clip(top, () => {
+    p.poly([[262, 462], [338, 462], [300, 552]], SKIN_F, 0);
+    p.stroke([[300, 552], [300, 740]], 3, "#b8b2a2");
+    for (const y of [584, 632, 680]) p.dot(316, y, 5, "#8a8474");
+    // lencana palang merah kecil di dada kiri (simbol, bukan tulisan)
+    p.poly([[238, 548], [254, 548], [254, 560], [266, 560], [266, 576], [254, 576], [254, 588], [238, 588], [238, 576], [226, 576], [226, 560], [238, 560]], "#d8352c", 0);
+    p.poly([[200, 700], [400, 700], [400, 740], [200, 740]], "#3a6a8a", 0); // sabuk biru
+  });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [216, 510], shR: [number, number] = [384, 510];
+  // tangan kiri menunjuk lampu di atas (pesannya), kanan memegang tas perawat
+  const hx = 168 + armSwing, hy = 392;
+  p.line([shL, [176, 470], [hx, hy]], "#e8e2d2", 19);
+  hand(p, hx, hy, SKIN_F);
+  p.stroke([[hx, hy], [hx - 8, hy - 30]], 5, SKIN_F);
+  p.line([shR, [398, 620], [372, 700]], "#e8e2d2", 19);
+  p.poly([[330, 700], [424, 700], [424, 792], [330, 792]], "#7a4a2a", 5); // tas perawat cokelat
+  p.poly([[330, 700], [424, 700], [424, 732], [330, 732]], "#5a3418", 0);
+  p.poly([[370, 738], [384, 738], [384, 750], [396, 750], [396, 764], [384, 764], [384, 776], [370, 776], [370, 764], [358, 764], [358, 750], [370, 750]], "#f6f2e8", 0);
+  hand(p, 372, 700, SKIN_F);
+  const hd = head(p, { seed: 61, skin: SKIN_F, skinD: SKIN_F_D, light, thick, ang: bodyAng + headTilt, hair: "bun" });
+  face(p, { expr, blink: lid, lookDown, lookSide, lookUp, skin: SKIN_F, lashes: true });
+  // topi perawat putih dengan palang merah
+  p.rot = hd.ang ? [rad(hd.ang), 300, hd.chin] : null;
+  p.poly([[224, 262], [376, 262], [352, 196], [248, 196]], "#fbf8f0", 5);
+  p.poly([[292, 210], [308, 210], [308, 222], [320, 222], [320, 238], [308, 238], [308, 250], [292, 250], [292, 238], [280, 238], [280, 222], [292, 222]], "#d8352c", 0);
+  p.rot = null;
+};
+
+// ---------------- IBU MENGGENDONG BAYI DEMAM ----------------
+export const drawMother = (p: Pen, o: CharOpts & { hijab?: string } = {}) => {
+  const { expr = "khawatir", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    lean = 0, sway = 0, headTilt = 0, bob = 0, light = rad(-120), hijab = "#8a4a6a" } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#3a2a1a");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  jarik(p, "#6a3a4a", "#4a2734", light, thick);
+  const top = blobPts(300, 608, { a: 120, b: 152, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 67 });
+  p.gradFill(top, "#a85a7a", "#7c3e58", light);
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [214, 512], shR: [number, number] = [386, 512];
+  // dua lengan menggendong bayi terbungkus kain di dada (wajah bayi terbaca, tidak tertutup)
+  p.line([shL, [230, 616], [282, 668]], "#7c3e58", 20);
+  p.line([shR, [372, 616], [348, 664]], "#a85a7a", 20);
+  const bundle = blobPts(312, 622, { a: 86, b: 74, nTop: 2.0, nBot: 2.4, egg: 0.1, asym: 0, rot: -0.18, noise: 0.005, seed: 71 });
+  p.gradFill(bundle, "#7ab8d8", "#4a86a8", light);
+  p.clip(bundle, () => {
+    for (let i = 0; i < 4; i++) p.stroke([[238, 580 + i * 26], [390, 556 + i * 26]], 5, "rgba(255,255,255,0.55)");
+  });
+  p.inkRing(bundle, 8, thick);
+  // wajah bayi kecil menyembul di atas bundel, pipi merah demam, mata terpejam
+  p.ell(268, 560, 40, 36, "#f7cfa8", 5);
+  p.arc(252, 558, 9, 6, 15, 165, 4, INK);
+  p.arc(284, 558, 9, 6, 15, 165, 4, INK);
+  p.ell(240, 576, 10, 7, "rgba(232,80,60,0.55)", 0);
+  p.ell(296, 576, 10, 7, "rgba(232,80,60,0.55)", 0);
+  p.arc(268, 584, 8, 5, 15, 165, 4, INK);
+  p.stroke([[246, 528], [268, 518], [292, 528]], 6, HAIR_D); // rambut bayi
+  hand(p, 282, 668, SKIN_F); hand(p, 348, 664, SKIN_F);
+  head(p, { seed: 79, skin: SKIN_F, skinD: SKIN_F_D, light, thick, ang: bodyAng + headTilt, hair: "hijab", hijabCol: hijab });
+  face(p, { expr, blink: lid, lookDown, lookSide, lookUp, skin: SKIN_F, lashes: true });
+  p.rot = null;
+};
+
+// ---------------- BU LASTRI (ibu perajut selimut) & NADIA (anak merantau) ----------------
+// Duduk: jarik melebar menutupi lutut, kaki bersandal di lantai beranda, torso+ kepala
+// sama besar seperti berdiri — kursi 3D di belakang kartu (world.ts), bukan membelah badan.
+const KEBAYA = "#7a3a6e", KEBAYA_D = "#56284e";
+const knitArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, phase: number, yarn: string) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const s1 = Math.sin(phase), s2 = Math.sin(phase + 2.4);
+  const hxL = 258 + s1 * 9, hyL = 648 + Math.cos(phase) * 7;
+  const hxR = 342 + s2 * 9, hyR = 648 + Math.cos(phase + 2.4) * 7;
+  p.line([shL, [228, 600], [hxL, hyL]], sleeveD, 20);
+  p.line([shR, [372, 600], [hxR, hyR]], sleeve, 20);
+  // jarum rajut panjang bersilangan di atas pangkuan, ujung berknop
+  p.stroke([[hxL - 58, hyL + 34], [hxR + 30, hyR - 52]], 6, "#c8b088");
+  p.stroke([[hxR + 58, hyR + 34], [hxL - 30, hyL - 52]], 6, "#b89a6e");
+  p.dot(hxL - 60, hyL + 36, 8, "#8a6a3e"); p.dot(hxR + 60, hyR + 36, 8, "#8a6a3e");
+  // gumpalan rajutan kecil di antara tangan + benang menjuntai ke pangkuan
+  p.ell(300, 664, 52, 30, yarn, 4);
+  p.stroke([[262, 656], [300, 644], [338, 656]], 4, "rgba(255,255,255,0.55)");
+  p.stroke([[300, 692], [292, 736], [306, 772]], 4, yarn);
+  hand(p, hxL, hyL, skin); hand(p, hxR, hyR, skin);
+};
+const seatedJarik = (p: Pen, col: string, colD: string, light: number, thick: number) => {
+  const skirt = blobPts(300, 838, { a: 152, b: 142, nTop: 2.0, nBot: 2.7, egg: 0.05, asym: 0, rot: 0, noise: 0.006, seed: 91 });
+  p.gradFill(skirt, col, colD, light);
+  p.clip(skirt, () => {
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 5; c++) {
+      const cx = 196 + c * 52 + (r % 2) * 26, cy = 742 + r * 56;
+      p.ell(cx, cy, 15, 20, "rgba(232,196,90,0.5)", 0);
+      p.ell(cx, cy, 7, 10, "rgba(60,32,16,0.55)", 0);
+    }
+    p.poly([[300, 706], [356, 706], [404, 975], [330, 975]], "rgba(0,0,0,0.16)", 0);
+  });
+  p.inkRing(skirt, 11, thick);
+};
+
+
+// ---------------- lengan bekerja (kalender/teh) ----------------
+/** Tangan kanan naik ke kalender dinding (mengelap/mengelus), usapan halus berfase. */
+const reachCalArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, phase: number, cloth = false) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const hx = 474 + Math.sin(phase) * 15, hy = 314 + Math.cos(phase) * 18;
+  p.line([shL, [208, 616], [242, 700]], sleeveD, 20); hand(p, 242, 700, skin);
+  p.line([shR, [446, 462], [hx, hy]], sleeve, 19);
+  if (cloth) p.ell(hx + 6, hy - 8, 26, 18, "#f2e2b8", 4); // kain lap di tangan
+  hand(p, hx, hy, skin);
+};
+/** Dua tangan naik menyobek lembar kalender di atas-kanan. */
+const tearArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, k: number) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const pull = Math.sin(k) * 8;
+  p.line([shL, [310, 470], [438, 330 + pull]], sleeveD, 19); hand(p, 438, 330 + pull, skin);
+  p.line([shR, [448, 462], [480, 322 - pull]], sleeve, 19); hand(p, 480, 322 - pull, skin);
+};
+/** Menyeduh teh: teko kecil menuang ke cangkir (uap digambar di world). */
+const pourArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, phase: number) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const tilt = Math.sin(phase) * 4;
+  p.line([shL, [238, 610], [286, 662]], sleeveD, 20);
+  p.poly([[258, 640], [314, 640], [306, 684], [266, 684]], "#f6f2e8", 4); // cangkir
+  p.ell(286, 640, 28, 7, "#b8763e", 3);
+  hand(p, 286, 672, skin);
+  p.line([shR, [392, 592], [372, 612 + tilt]], sleeve, 19);
+  // teko enamel hijau miring menuang
+  p.ell(388, 588 + tilt, 42, 34, "#3e7a5a", 5);
+  p.poly([[352, 574 + tilt], [318, 596 + tilt], [330, 612 + tilt], [356, 600 + tilt]], "#2a563e", 4);
+  p.stroke([[318, 606 + tilt], [300, 640]], 5, "#d8a860"); // aliran teh
+  p.arc(424, 588 + tilt, 16, 20, -70, 110, 7, "#2a563e");
+  p.dot(388, 552 + tilt, 9, "#2a563e");
+  hand(p, 414, 606 + tilt, skin);
+};
+/** Memegang cangkir teh hangat dua tangan di dada. */
+const holdCupArms = (p: Pen, sleeve: string, sleeveD: string, skin: string) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  p.line([shL, [240, 612], [282, 660]], sleeveD, 20);
+  p.line([shR, [360, 612], [322, 660]], sleeve, 20);
+  p.poly([[272, 626], [332, 626], [324, 676], [280, 676]], "#f6f2e8", 4);
+  p.ell(302, 626, 30, 8, "#b8763e", 3);
+  p.arc(336, 650, 12, 14, -70, 110, 6, "#c8bfae");
+  hand(p, 282, 662, skin); hand(p, 322, 662, skin);
+};
+/** Tangan kanan naik melingkari tanggal, spidol merah di jari. */
+const markerArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, phase: number) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const hx = 472 + Math.cos(phase) * 17, hy = 318 + Math.sin(phase) * 17;
+  p.line([shL, [208, 616], [242, 700]], sleeveD, 20); hand(p, 242, 700, skin);
+  p.line([shR, [444, 464], [hx, hy]], sleeve, 19);
+  p.stroke([[hx - 6, hy + 16], [hx + 14, hy - 22]], 11, "#c8322a"); // spidol merah
+  hand(p, hx, hy, skin);
+};
+/** Memeluk kalender baru terbungkus di depan dada (prop 3D digambar di world). */
+const hugCalArms = (p: Pen, sleeve: string, sleeveD: string, skin: string) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  p.line([shL, [232, 620], [268, 690]], sleeveD, 20);
+  p.line([shR, [368, 620], [336, 690]], sleeve, 20);
+  hand(p, 268, 690, skin); hand(p, 336, 690, skin);
+};
+/** Telepon di telinga kanan, tangan kiri di dada. */
+const phoneArms = (p: Pen, sleeve: string, sleeveD: string, skin: string) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  p.line([shL, [238, 612], [284, 672]], sleeveD, 20); hand(p, 284, 672, skin);
+  p.line([shR, [448, 520], [424, 402]], sleeve, 19);
+  p.poly([[404, 344], [440, 344], [440, 412], [404, 412]], "#1c1c22", 5);
+  p.poly([[410, 354], [434, 354], [434, 402], [410, 402]], "#a8d8f0", 0);
+  hand(p, 424, 408, skin);
+};
+
+
+/** Mencuci pakaian: dua tangan mengucek kain basah di kanan-bawah, busa beterbangan. */
+const washArms = (p: Pen, sleeve: string, sleeveD: string, skin: string, phase: number) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  const s1 = Math.sin(phase), s2 = Math.sin(phase + 2.6);
+  const hxL = 408 + s1 * 16, hyL = 700 + Math.cos(phase) * 10;
+  const hxR = 468 + s2 * 16, hyR = 712 + Math.cos(phase + 2.6) * 10;
+  p.line([shL, [300, 636], [hxL, hyL]], sleeveD, 20);
+  p.line([shR, [448, 612], [hxR, hyR]], sleeve, 20);
+  // kain basah warna-warni yang dikucek + busa sabun
+  p.ell(438, 724, 52, 30, "#c86a8a", 4);
+  p.ell(420, 712, 34, 20, "#7ab8d8", 0);
+  for (const [bx, by, br] of [[398, 692, 11], [438, 680, 14], [478, 694, 10], [420, 664, 8], [462, 666, 9]] as const) {
+    p.ell(bx + Math.sin(phase * 1.3 + bx) * 4, by, br, br * 0.85, "rgba(245,250,255,0.92)", 3);
+  }
+  hand(p, hxL, hyL, skin); hand(p, hxR, hyR, skin);
+};
+/** Menggenggam kunci rumah emas besar di depan dada, tangan lain menangkup. */
+const holdKeyArms = (p: Pen, sleeve: string, sleeveD: string, skin: string) => {
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  p.line([shL, [240, 612], [292, 676]], sleeveD, 20);
+  p.line([shR, [368, 604], [330, 648]], sleeve, 20);
+  // kunci emas: cincin gantungan + batang + gigi kunci
+  p.arc(322, 612, 19, 19, 0, 360, 9, GOLD);
+  p.stroke([[330, 628], [352, 692]], 11, GOLD);
+  p.stroke([[346, 672], [368, 664]], 9, GOLD);
+  p.stroke([[352, 690], [374, 682]], 9, GOLD);
+  hand(p, 330, 648, skin); hand(p, 292, 676, skin);
+};
+
+export const drawLastri = (p: Pen, o: CharOpts = {}) => {
+  const { expr = "tenang", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    hug = 0, wave = 0, sleepy = 0, reachCal = -99, tear = -99, pour = -99, holdCup = 0, phone = 0, wash = -99, hugCal = 0,
+    lean = 0, sway = 0, headTilt = 0, bob = 0, light = rad(-120), armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#4a3220");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  jarik(p, "#6a4a2e", "#4a3018", light, thick);
+  const top = blobPts(300, 608, { a: 120, b: 152, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 41 });
+  p.gradFill(top, KEBAYA, KEBAYA_D, light);
+  p.clip(top, () => {
+    for (const [mx, my] of [[240, 542], [360, 542], [254, 642], [346, 642]] as const) {
+      p.ell(mx, my, 15, 21, "rgba(242,226,184,0.5)", 0);
+      p.ell(mx, my, 7, 11, "rgba(20,50,40,0.55)", 0);
+    }
+    p.poly([[264, 458], [336, 458], [300, 530]], SKIN_OLD, 0); // kerah V kebaya
+    p.stroke([[300, 530], [300, 744]], 4, KEBAYA_D);
+    for (const y of [576, 630, 684]) p.dot(300, y, 6, GOLD); // peniti kebaya
+  });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  if (hugCal > 0.01) {
+    hugCalArms(p, KEBAYA, KEBAYA_D, SKIN_OLD);
+  } else if (wash > -99) {
+    washArms(p, KEBAYA, KEBAYA_D, SKIN_OLD, wash);
+  } else if (reachCal > -99) {
+    reachCalArms(p, KEBAYA, KEBAYA_D, SKIN_OLD, reachCal, true);
+  } else if (tear > -99) {
+    tearArms(p, KEBAYA, KEBAYA_D, SKIN_OLD, tear);
+  } else if (pour > -99) {
+    pourArms(p, KEBAYA, KEBAYA_D, SKIN_OLD, pour);
+  } else if (holdCup > 0.01) {
+    holdCupArms(p, KEBAYA, KEBAYA_D, SKIN_OLD);
+  } else if (phone > 0.01) {
+    phoneArms(p, KEBAYA, KEBAYA_D, SKIN_OLD);
+  } else if (wave > 0.01) {
+    p.line([shL, [206, 616], [238, 706]], KEBAYA_D, 20); hand(p, 238, 706, SKIN_OLD);
+    const hx = 440 + armSwing, hy = 424;
+    p.line([shR, [432, 490], [hx, hy]], KEBAYA, 19); hand(p, hx, hy, SKIN_OLD);
+    for (let i = -1; i <= 1; i++) p.stroke([[hx, hy], [hx + 4 + i * 10, hy - 22]], 4, SKIN_OLD);
+  } else if (hug > 0.01) {
+    // dua lengan memeluk selimut di pangkuan
+    p.line([shL, [232, 612], [282, 688]], KEBAYA_D, 20);
+    p.line([shR, [368, 612], [330, 688]], KEBAYA, 20);
+    hand(p, 282, 688, SKIN_OLD); hand(p, 330, 688, SKIN_OLD);
+  } else {
+    p.line([shL, [206, 616], [238, 706]], KEBAYA_D, 20); hand(p, 238, 706, SKIN_OLD);
+    p.line([shR, [394, 616], [362, 706]], KEBAYA, 20); hand(p, 362, 706, SKIN_OLD);
+  }
+  const hd = head(p, { seed: 29, skin: SKIN_OLD, skinD: SKIN_OLD_D, light, thick, ang: bodyAng + headTilt + (sleepy ? 8 : 0), hair: "bun" });
+  // sanggul abu-abu (rambut menua) di atas bun gelap
+  p.rot = hd.ang ? [rad(hd.ang), 300, hd.chin] : null;
+  p.ell(300, 206, 34, 25, "#b8b4ac", 5);
+  p.stroke([[276, 196], [324, 196]], 4, "#8f8b84");
+  p.dot(300, 196, 7, GOLD);
+  p.poly([[196, 300], [404, 300], [392, 238], [340, 216], [260, 216], [208, 238]], "#b8b4ac", 4);
+  p.stroke([[232, 252], [300, 234], [368, 252]], 4, "#8f8b84");
+  p.rot = null;
+  face(p, { expr, blink: sleepy ? Math.max(lid, 0.85) : lid, lookDown: sleepy ? 0.8 : lookDown, lookSide, lookUp, skin: SKIN_OLD, old: true, lashes: true });
+  // kacamata baca bulat (mata rabun): lingkaran + tangkai, tidak menutupi mata
+  p.rot = hd.ang ? [rad(hd.ang), 300, hd.chin] : null;
+  const gy = 332 + lookDown * 8 - lookUp * 10;
+  for (const side of [-1, 1]) {
+    p.ell(300 + side * 47, gy, 30, 30, "rgba(200,228,245,0.18)", 4);
+    p.stroke([[300 + side * 77, gy - 6], [300 + side * 112, gy - 16]], 4, "#5a4632");
+  }
+  p.stroke([[276, gy - 8], [324, gy - 8]], 4, "#5a4632");
+  p.rot = null;
+};
+
+// ---------------- RAKA (anak merantau) ----------------
+const RAKA_TOP = "#2e5a8a", RAKA_TOP_D = "#1e3e64";
+export const drawDimas = (p: Pen, o: CharOpts = {}) => {
+  const { expr = "senyum", blink = 0, lookDown = 0, lookSide = 0, lookUp = 0,
+    hug = 0, wave = 0, marker = -99, hugCal = 0, holdCup = 0, reachCal = -99, holdKey = 0, toga = false, wet = false,
+    lean = 0, sway = 0, headTilt = 0, bob = 0, light = rad(-120), armSwing = 0 } = o;
+  const thick = thickAngle(light), lid = clamp(blink, 0, 1);
+  shoes(p, "#f4f1ea");
+  const bodyAng = sway + lean;
+  p.rot = bodyAng || bob ? [rad(bodyAng), 300, 800, 0, -bob] : null;
+  // celana panjang cokelat
+  p.poly([[262, 798], [298, 798], [294, 942], [260, 942]], "#5a4632", 4);
+  p.poly([[302, 798], [338, 798], [340, 942], [306, 942]], "#5a4632", 4);
+  const top = blobPts(300, 608, { a: 118, b: 152, nTop: 2.0, nBot: 2.2, egg: 0, asym: 0, rot: 0, noise: 0.006, seed: 61 });
+  const topCol = toga ? "#23232c" : wet ? "#22456e" : RAKA_TOP;
+  const topColD = toga ? "#14141c" : wet ? "#162e4a" : RAKA_TOP_D;
+  p.gradFill(top, topCol, topColD, light);
+  p.clip(top, () => {
+    p.poly([[268, 458], [332, 458], [300, 516]], SKIN_Y, 0); // kerah kemeja
+    p.stroke([[300, 516], [300, 744]], 3, RAKA_TOP_D);
+    for (const y of [564, 618, 672]) p.dot(300, y, 5, "#f6f2e8");
+    p.poly([[336, 560], [384, 560], [384, 612], [336, 612]], topColD, 3); // saku dada
+    if (toga) { // selempang emas + kalung medali wisuda (tanpa tulisan)
+      p.poly([[252, 470], [300, 470], [348, 740], [300, 740]], GOLD, 0);
+      p.poly([[300, 470], [348, 470], [300, 740], [252, 740]], "#c89a3a", 0);
+      p.ell(300, 618, 17, 17, "#f2d878", 4);
+    }
+    if (wet) for (const [dx, dy] of [[238, 560], [352, 600], [272, 680], [366, 700], [226, 660]] as const)
+      p.ell(dx, dy, 5, 11, "rgba(190,220,245,0.85)", 0); // tetes air hujan di kemeja
+  });
+  p.inkRing(top, 11, thick);
+  const shL: [number, number] = [216, 512], shR: [number, number] = [384, 512];
+  if (holdKey > 0.01) {
+    holdKeyArms(p, topCol, topColD, SKIN_Y);
+  } else if (marker > -99) {
+    markerArms(p, topCol, topColD, SKIN_Y, marker);
+  } else if (reachCal > -99) {
+    reachCalArms(p, topCol, topColD, SKIN_Y, reachCal);
+  } else if (hugCal > 0.01) {
+    hugCalArms(p, topCol, topColD, SKIN_Y);
+  } else if (holdCup > 0.01) {
+    holdCupArms(p, topCol, topColD, SKIN_Y);
+  } else if (wave > 0.01) {
+    p.line([shL, [208, 616], [240, 706]], topColD, 19); hand(p, 240, 706, SKIN_Y);
+    const hx = 442 + armSwing, hy = 420;
+    p.line([shR, [434, 488], [hx, hy]], topCol, 19); hand(p, hx, hy, SKIN_Y);
+    for (let i = -1; i <= 1; i++) p.stroke([[hx, hy], [hx + 4 + i * 10, hy - 22]], 4, SKIN_Y);
+  } else if (hug > 0.01) {
+    p.line([shL, [234, 612], [284, 688]], topColD, 19);
+    p.line([shR, [366, 612], [328, 688]], topCol, 19);
+    hand(p, 284, 688, SKIN_Y); hand(p, 328, 688, SKIN_Y);
+  } else {
+    p.line([shL, [208, 616], [240, 706]], topColD, 19); hand(p, 240, 706, SKIN_Y);
+    p.line([shR, [392, 616], [360, 706]], topCol, 19); hand(p, 360, 706, SKIN_Y);
+  }
+  const hd = head(p, { seed: 73, skin: SKIN_Y, skinD: SKIN_Y_D, light, thick, ang: bodyAng + headTilt, hair: "dark" });
+  p.rot = hd.ang ? [rad(hd.ang), 300, hd.chin] : null;
+  p.poly([[198, 296], [402, 296], [396, 244], [350, 208], [300, 196], [250, 208], [204, 244]], HAIR_D, 4); // rambut pendek rapi membulat
+  p.stroke([[238, 244], [362, 244]], 4, "#4a3020");
+  if (toga) { // topi mortarboard wisuda + kuncir emas
+    p.poly([[188, 232], [300, 186], [412, 232], [300, 276]], "#1c1c24", 5);
+    p.poly([[252, 252], [348, 252], [348, 292], [252, 292]], "#23232c", 4);
+    p.stroke([[412, 232], [420, 300]], 7, GOLD);
+    p.ell(420, 312, 10, 16, GOLD, 3);
+  }
+  if (wet) for (const [dx, dy] of [[222, 300], [378, 320], [206, 380], [394, 400]] as const)
+    p.ell(dx, dy, 5, 12, "rgba(190,220,245,0.9)", 0); // tetes air dari rambut/pipi
+  p.rot = null;
+  face(p, { expr, blink: lid, lookDown, lookSide, lookUp, skin: SKIN_Y });
+};
