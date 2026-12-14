@@ -1,0 +1,139 @@
+name: Render Short (CPU)
+
+on:
+  workflow_dispatch:
+    inputs:
+      project:
+        description: "Nama folder di projects/ (mis. ibu-wisuda)"
+        required: true
+        type: string
+      composition:
+        description: "ID komposisi Remotion (mis. IbuWisuda)"
+        required: true
+        type: string
+      frames:
+        description: "Total frame komposisi"
+        required: true
+        default: "1800"
+        type: string
+      fps:
+        description: "FPS komposisi"
+        required: false
+        default: "30"
+        type: string
+      chunk_size:
+        description: "Frame per chunk (satu job matrix per chunk)"
+        required: false
+        default: "300"
+        type: string
+      start_frame:
+        description: "Mulai dari frame ini (untuk melanjutkan chunk sisa)"
+        required: false
+        default: "0"
+        type: string
+  push:
+    paths:
+      - "queue.json"
+      - "bundle.b64.part*"
+      - "projects/**"
+      - ".github/workflows/render-short.yml"
+      - "scripts/**"
+
+concurrency:
+  group: render-short
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Susun matrix chunk
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak bundle proyek
+        run: cat bundle.b64.part* | base64 -d | tar -xzf -
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: plan
+        env:
+          IN_PROJECT: ${{ inputs.project }}
+          IN_COMPOSITION: ${{ inputs.composition }}
+          IN_FRAMES: ${{ inputs.frames }}
+          IN_FPS: ${{ inputs.fps }}
+          IN_CHUNK_SIZE: ${{ inputs.chunk_size }}
+          IN_START_FRAME: ${{ inputs.start_frame }}
+        run: node scripts/plan.mjs
+
+  render:
+    name: ${{ matrix.name }} (frame ${{ matrix.start }}-${{ matrix.end }})
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ekstrak bundle proyek
+        run: cat bundle.b64.part* | base64 -d | tar -xzf -
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package.json
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+        with:
+          chrome-version: stable
+      - name: Cek ffmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -1
+          "${{ steps.chrome.outputs.chrome-path }}" --version
+      - name: Install dependensi
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
+          else
+            npm install --no-audit --no-fund
+          fi
+      - name: Render chunk
+        env:
+          CHROME_PATH: ${{ steps.chrome.outputs.chrome-path }}
+          REMOTION_GL: swangle
+        run: |
+          mkdir -p "out/${{ matrix.project }}"
+          printf -v PART "%02d" "${{ matrix.part }}"
+          node scripts/render_test.mjs \
+            "${{ matrix.project }}" \
+            "${{ matrix.composition }}" \
+            "${{ matrix.start }}-${{ matrix.end }}" \
+            1 4 full \
+            "out/${{ matrix.project }}/gpu-part${PART}.mp4"
+      - name: Verifikasi chunk
+        run: |
+          printf -v PART "%02d" "${{ matrix.part }}"
+          FILE="out/${{ matrix.project }}/gpu-part${PART}.mp4"
+          ls -lh "$FILE"
+          ffprobe -v error -select_streams v:0 -count_frames \
+            -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames \
+            -of default=noprint_wrappers=1 "$FILE"
+      - name: Upload artifact chunk
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/${{ matrix.project }}/*.mp4
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
