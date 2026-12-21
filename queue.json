@@ -1,12 +1,12 @@
 {
- "$comment": "Bundle baru 20 proyek backlog lama (anak-bak-hujan s.d. ibu-parutan-kelapa). Fokus satu-satu: render anak-bak-hujan dulu, selesai baru berikutnya.",
+ "$comment": "Bundle satu-kartu 1/2: 10 proyek (anak-pemukul-kasur s.d. anak-bantal-kapuk). Fokus satu-satu tanpa jadwal: render anak-pemukul-kasur dulu, selesai baru berikutnya. Push 40 part + queue.json ini dalam SATU push agar hanya satu kartu izin.",
  "jobs": [
   {
    "chunk_size": 300,
-   "composition": "AnakBakHujan",
+   "composition": "AnakPemukulKasur",
    "fps": 30,
    "frames": 1800,
-   "project": "anak-bak-hujan",
+   "project": "anak-pemukul-kasur",
    "start_frame": 0
   }
  ]
