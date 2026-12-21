@@ -1,12 +1,12 @@
 {
- "$comment": "Retrofit 3D anak-pemukul-kasur: dunia three.js penuh tidak flat, 8 scene beda aksi sesuai narasi. Render ulang satu short ini saja.",
+ "$comment": "Retrofit 3D ibu-sapu-lidi: dunia three.js penuh tidak flat, 8 scene beda aksi, interior beat 5. Render satu short ini saja.",
  "jobs": [
   {
    "chunk_size": 300,
-   "composition": "AnakPemukulKasur",
+   "composition": "IbuSapuLidi",
    "fps": 30,
    "frames": 1800,
-   "project": "anak-pemukul-kasur",
+   "project": "ibu-sapu-lidi",
    "start_frame": 0
   }
  ]
